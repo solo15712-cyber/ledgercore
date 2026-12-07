@@ -1,0 +1,103 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  REVENUE
+  ESCROW
+  SYSTEM
+}
+
+enum EntryDirection {
+  DEBIT
+  CREDIT
+}
+
+enum TxStatus {
+  COMMITTED
+  FAILED
+}
+
+enum WebhookStatus {
+  QUEUED
+  DELIVERED
+  FAILED
+}
+
+model Account {
+  id            String        @id @default(cuid())
+  code          String        @unique
+  name          String
+  type          AccountType   @default(ASSET)
+  currency      String        @default("USD")
+  balanceCents  Int           @default(0)
+  allowNegative Boolean       @default(false)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  entries       LedgerEntry[]
+}
+
+model LedgerTransaction {
+  id             String            @id @default(cuid())
+  reference      String            @unique
+  idempotencyKey String?           @unique
+  description    String
+  amountCents    Int
+  feeCents       Int               @default(0)
+  status         TxStatus          @default(COMMITTED)
+  metadata       Json?
+  createdAt      DateTime          @default(now())
+  entries        LedgerEntry[]
+  webhooks       WebhookDelivery[]
+}
+
+model LedgerEntry {
+  id                String            @id @default(cuid())
+  transactionId     String
+  accountId         String
+  direction         EntryDirection
+  amountCents       Int
+  balanceAfterCents Int
+  createdAt         DateTime          @default(now())
+
+  transaction LedgerTransaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  account     Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([transactionId])
+  @@index([accountId])
+}
+
+model IdempotencyRecord {
+  key          String   @id
+  requestHash  String
+  statusCode   Int
+  responseBody Json
+  createdAt    DateTime @default(now())
+  expiresAt    DateTime
+}
+
+model WebhookDelivery {
+  id            String        @id @default(cuid())
+  eventType     String
+  transactionId String
+  targetUrl     String
+  payload       Json
+  signature     String
+  status        WebhookStatus @default(QUEUED)
+  attempts      Int           @default(0)
+  httpStatus    Int?
+  lastError     String?
+  deliveredAt   DateTime?
+  createdAt     DateTime      @default(now())
+
+  transaction LedgerTransaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@index([transactionId])
+}
