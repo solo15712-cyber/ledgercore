@@ -1,0 +1,55 @@
+name: ledgercore
+
+services:
+  ledgercore-api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    container_name: ledgercore_api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_HOST: ${REDIS_HOST:-portfolio_redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDIS_DB: ${REDIS_DB:-0}
+      PORT: 4020
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-ledgercore_hmac_secret_2026}
+      WEBHOOK_DEFAULT_TARGET: http://127.0.0.1:4020/api/v1/webhooks/sink
+      NODE_OPTIONS: "--max-old-space-size=192"
+    ports:
+      - "127.0.0.1:4020:4020"
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    networks:
+      - portfolio_net
+
+  ledgercore-web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+      args:
+        API_INTERNAL_URL: http://ledgercore-api:4020
+    container_name: ledgercore_web
+    restart: unless-stopped
+    environment:
+      API_INTERNAL_URL: http://ledgercore-api:4020
+      PORT: 3020
+      HOSTNAME: "0.0.0.0"
+      NODE_OPTIONS: "--max-old-space-size=192"
+    ports:
+      - "127.0.0.1:3020:3020"
+    depends_on:
+      - ledgercore-api
+    deploy:
+      resources:
+        limits:
+          memory: 220M
+    networks:
+      - portfolio_net
+
+networks:
+  portfolio_net:
+    external: true
